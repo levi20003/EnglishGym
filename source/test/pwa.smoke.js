@@ -25,7 +25,7 @@ await ctx.setOffline(false);
 // export
 await nav(p,"Profile");await p.waitForTimeout(200);
 const [dl]=await Promise.all([p.waitForEvent('download'),p.click('button:has-text("Export progress")')]);
-const file=path.resolve(__dirname,'../../export-test.json');await dl.saveAs(file);const ex=JSON.parse(fs.readFileSync(file,'utf8'));
+const file=path.join(__dirname,'out','export-test.json');await dl.saveAs(file);const ex=JSON.parse(fs.readFileSync(file,'utf8'));
 console.log("export:",dl.suggestedFilename(),"cards:",Object.keys(ex.state.cards).length);if(!ex.state.cards.d3)fail("export content");
 // wipe, then import
 await p.evaluate(()=>{localStorage.clear()});await p.reload();await p.waitForTimeout(500);
@@ -37,5 +37,5 @@ const [dl2]=await Promise.all([p.waitForEvent('download',{timeout:5000}).catch((
 const st=await p.evaluate(()=>JSON.parse(localStorage.getItem("english-gym-v1")));console.log("imported d3:",!!st.cards.d3,"activity:",st.activity["2026-11-18"],"backup download:",!!dl2);if(!st.cards.d3)fail("import");
 const m=await b.newPage({viewport:{width:390,height:844}});await m.goto('http://localhost:8765/');await m.waitForTimeout(500);await nav(m,"Profile");
 console.log("phone scrollWidth",await m.evaluate(()=>document.documentElement.scrollWidth));
-await m.screenshot({path:path.resolve(__dirname,'../../pwa-profile-390.png'),fullPage:true});
+await m.screenshot({path:path.join(__dirname,'out','pwa-profile-390.png'),fullPage:true});
 console.log("page errors:",errs);await b.close();srv.kill();})();

@@ -1,7 +1,7 @@
 /* ================= START ================= */
 /* ---------- boot ---------- */
 (function boot(){
-  const local=loadLocal();keepBeforeV7(local);S=migrate(local);syncLang();paintLang();
+  const local=loadLocal();keepBeforeV7(local);keepBeforeStrict(local);S=migrate(local);syncLang();paintLang();
   if(!S.started)S.started=today();
   if(local&&local.v!==2)saveLocal();
   const hv=(location.hash||"").slice(1);if(isView(hv))view=hv;

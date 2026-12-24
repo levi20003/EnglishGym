@@ -17,7 +17,7 @@ const S=p=>p.evaluate(()=>JSON.parse(localStorage.getItem("english-gym-v1")));
   ok((await p.textContent('.hero h1')).endsWith(", Paulik"),"greets by name");ok((await p.textContent('.flame b'))==="7","7-day streak is kept");ok((await p.textContent('.weekt')).includes("1 rest day saved"),"rest day earned after 7 days");
   ok(await p.locator('dialog[open]').count()===0,"nothing pops up over old progress at the start");
   await p.click('text=Only 2 minutes?');
-  for(let i=0;i<5;i++){const a=await p.evaluate(()=>{const q=document.querySelector('.ask').textContent;return[...GRAMMAR].filter(x=>x.q===q).map(x=>x.a)[0]});const n=a==null?1:a+1;await p.keyboard.press(String(n));if(i===0)ok(await p.locator('.opt.right').count()===1,"number keys answer a question");await p.locator('.answer button').click()}
+  for(let i=0;i<5;i++){const a=await p.evaluate(()=>{const q=document.querySelector('.ask').textContent;return[...GRAMMAR].filter(x=>x.q===q).map(x=>x.a)[0]});const n=a==null?1:1+await p.evaluate(a=>[...document.querySelectorAll('.opt')].findIndex(b=>b.dataset.k===String(a)),a);await p.keyboard.press(String(n));if(i===0)ok(await p.locator('.opt.right').count()===1,"number keys answer a question");await p.locator('.answer button').click()}
   await p.waitForTimeout(100);ok(/\+\d+ reps/.test(await p.textContent('.cheer')),"reward after a round: "+await p.textContent('.cheer b'));ok((await p.textContent('.cheer')).includes("8-day streak"),"streak goes to 8");
   ok((await p.evaluate(()=>__log)).includes("p"+iso(0)),"the phone reminder is told about today's practice");
   let s=await S(p);ok(s.missions[iso(0)].quick&&s.repsTop>=16&&s.badges.s7&&s.badges.t1,"round, reps and earned badges saved");

@@ -1,6 +1,6 @@
 // Login + sync against a real Supabase Auth and PostgREST running locally (see app/TESTING.md). Only Google's own page is replaced by a stand-in. Run: node test/account.smoke.js [outdir]
 const {chromium}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
-const out=process.argv[2]||path.resolve(__dirname,'../..'),dist=path.resolve(__dirname,'../pwa/dist');
+const out=process.argv[2]||path.join(__dirname,'out'),dist=path.resolve(__dirname,'../pwa/dist');
 const b64=o=>Buffer.from(typeof o==="string"?o:JSON.stringify(o)).toString('base64url');const SECRET='test-secret-that-is-at-least-32-characters-long';
 const jwt=c=>{const x=b64({alg:'HS256',typ:'JWT'})+'.'+b64(c);return x+'.'+crypto.createHmac('sha256',SECRET).update(x).digest('base64url')};
 const ANON=jwt({role:'anon',exp:4e9});let down=false;

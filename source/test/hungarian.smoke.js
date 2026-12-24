@@ -1,7 +1,7 @@
 // The whole app in Hungarian, with progress from version 6: no English left over, nothing wider than a phone, the switch works, old progress is kept.
 // Run: node test/hungarian.smoke.js [outdir]   (Claude's answers are prepared, so English in them is not checked.)
-const {chromium}=require('playwright');const path=require('path');
-const out=process.argv[2]||path.resolve(__dirname,'../..');const page0='file://'+path.resolve(__dirname,'../english-gym.html');
+require('./clock');const {chromium}=require('playwright');const path=require('path');
+const out=process.argv[2]||path.join(__dirname,'out');const page0='file://'+path.resolve(__dirname,'../english-gym.html');
 const TEXT="Dear Mr Kovacs, I am write to you because the meeting in the Monday is not good to me.\nI would like to make a discussion about it on other day. Thank you for the understanding and have a nice day.";
 const PRACT=[{q:"The meeting is ___ Monday.",o:["in","on","at","by"],a:1,cat:"prepositions",n:"on + day"},{q:"I am ___ to you about the order.",o:["write","wrote","writing","written"],a:2,cat:"tenses (other)",n:"am + -ing"}];
 const WR={score:6,criteria:{grammar:5,vocabulary:6,structure:6,coherence:7,naturalness:5,task:8},level:"B1",level_confidence:"low",level_reason:"Simple sentences.",summary:"Clear purpose. Work on prepositions.",formality:{fit:"right",note:"'Dear Mr Kovacs' fits."},
@@ -35,7 +35,8 @@ const english=()=>{const bad=[];const re=/(^|[^\p{L}])(the|you|your|and|are|of|t
 const open=async(o={})=>{const ctx=await b.newContext({viewport:{width:o.w||390,height:o.h||844},colorScheme:o.dark?"dark":"light"});const p=await ctx.newPage();p.setDefaultTimeout(8000);p.on('pageerror',e=>errs.push(e.message));
   await p.addInitScript(stub(o)+(o.state===null?"":`;{const old=Storage.prototype.getItem;Storage.prototype.getItem=function(k){const v=old.call(this,k);return v===null&&k==="english-gym-v1"?${JSON.stringify(JSON.stringify(o.state||st))}:v}}`));await p.goto(page0);await p.waitForTimeout(250);return p};
 const group=async(name,fn)=>{const l=[name];const ok=(c,m,d)=>{l.push((c?"  ok  ":"  FAIL ")+m+(c||d===undefined?"":"\n         "+(typeof d==="string"?d:JSON.stringify(d,null,1))));if(!c)fails++};try{await fn(ok)}catch(e){ok(false,"crashed: "+String(e.stack).replace(/\s+/g," ").slice(0,600))}log.push(l.join("\n"))};
-const seen=async(p,ok,name)=>{const bad=await p.evaluate(english),miss=await p.evaluate(()=>[...I18N_MISSING]),w=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);ok(!bad.length&&!miss.length&&w<=0,name,{english:bad,miss,tooWide:w})};
+const seen=async(p,ok,name)=>{await p.evaluate(()=>Promise.race([Promise.allSettled(document.getAnimations().filter(a=>isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished)),new Promise(r=>setTimeout(r,1500))])); // a card that is still turning is a few pixels wider
+  const bad=await p.evaluate(english),miss=await p.evaluate(()=>[...I18N_MISSING]),w=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);ok(!bad.length&&!miss.length&&w<=0,name,{english:bad,miss,tooWide:w})};
 const VIEWS_ALL=["today","learn","cards","quiz","listen","weak","practice","fix","skills","write","speak","pron","progress","assess","profile"];
 // reloading is tested alone: with many pages at once the test browser can lose its last storage writes
 const last=()=>group("switch and old progress",async ok=>{const p=await open();const s0=await p.evaluate(()=>JSON.stringify([S.cards,S.mistakes,S.activity,S.assess]));
@@ -51,7 +52,9 @@ await Promise.all([
 ...[["old progress, phone",{}],["empty app, phone, no Claude",{state:null,noAI:true}],["computer, dark, voice",{w:1280,h:900,dark:true,voice:true}]].map(([n,o],i)=>group(n,async ok=>{const p=await open(o);ok(await p.evaluate(()=>document.documentElement.lang)==="hu","opens in Hungarian without asking");
   for(const v of VIEWS_ALL){await p.evaluate(x=>go(x),v);await p.waitForTimeout(60);await seen(p,ok,v);if(i!==1)await p.screenshot({path:path.join(out,`hu-${o.w||390}-${v}.png`),fullPage:true})}})),
 group("practice, phone",async ok=>{const p=await open({voice:true});const go=v=>p.evaluate(x=>window.go?window.go(x):go(x),v);
-  await go("cards");await p.click('button:has-text("Mutasd a jelentést")');await seen(p,ok,"card with its meaning");await p.screenshot({path:path.join(out,'hu-card.png'),fullPage:true});
+  await go("cards");let shown=0,typed=0; // which cards ask for typing depends on the date, so both kinds are accepted and every card is looked at
+  while(await p.locator('.wordcard').count()&&shown+typed<8){const type=await p.locator('#prodIn').count();await seen(p,ok,"card "+(shown+typed+1)+(type?", typed":", shown"));await p.click(type?'button:has-text("Ellenőrzés")':'button:has-text("Mutasd a jelentést")');await seen(p,ok,"and its answer");if(!(shown+typed))await p.screenshot({path:path.join(out,'hu-card.png'),fullPage:true});type?typed++:shown++;await p.click('.rate .btn >> nth=2')}
+  ok(shown>0&&shown+typed>3,"cards were reviewed",{shown,typed});
   await go("quiz");for(let i=0;i<10;i++){await p.click('main .opt >> nth=0');await seen(p,ok,"quiz answer "+(i+1));if(i===1)await p.screenshot({path:path.join(out,'hu-quiz.png'),fullPage:true});await p.click('.answer .btn.primary')}await seen(p,ok,"quiz result");
   await go("fix");await p.fill('#fixIn','x');await p.click('button:has-text("Ellenőrzés")');await seen(p,ok,"mistake review");
   await go("listen");await p.click('main .btn:has-text("Kezdés") , main button.item >> nth=0').catch(()=>{});await seen(p,ok,"listening exercise")}),

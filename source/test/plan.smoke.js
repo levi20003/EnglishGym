@@ -1,6 +1,6 @@
 // Browser test for the adaptive review + daily plan screens. Run: node test/plan.smoke.js [outdir]
-const {chromium}=require('playwright');const path=require('path');
-const out=process.argv[2]||path.resolve(__dirname,'../..');
+require('./clock');const {chromium}=require('playwright');const path=require('path');
+const out=process.argv[2]||path.join(__dirname,'out');
 const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const ago=k=>{const d=new Date();d.setDate(d.getDate()-k);return iso(d)};
 const st={v:2,profile:{name:"Paulik",level:"B1",minutes:45,goals:[],interests:["Software and AI"],balance:50,weekDays:5},

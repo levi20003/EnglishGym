@@ -34,4 +34,4 @@ mkdir -p $D/fonts; cp app/fonts/*.woff2 $D/fonts/
 if grep -q '"supabaseUrl":"https\?://' app/config.json; then cp app/supabase.min.js $D/account-lib.js; else echo '/* no account service configured */' > $D/account-lib.js; fi
 FONTS=$(cd $D && ls fonts/*.woff2 | sed 's/.*/"&"/' | paste -sd,)
 sed "s/__VERSION__/$VER/;s#__FONTS__#$FONTS#" pwa/sw.js > $D/sw.js
-cp pwa/manifest.json app/update-source.json $D/
+cp pwa/manifest.json app/update-source.json pwa/icons/*.png $D/

@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")"; V=$(cat ../VERSION); : "${EG_KEYSTORE:?}" "${EG_KEYPASS:?}"
 CODE=$(echo "$V" | awk -F. '{print $1*10000+$2*100+$3}'); JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
-T=$(mktemp -d); mkdir -p ../out "$T/res" "$T/assets/app" "$T/cls"
+T=$(mktemp -d); mkdir -p ../out "$T/res/mipmap-xxxhdpi" "$T/assets/app" "$T/cls"
 cp -r res/. "$T/res/"; cp -r ../../pwa/dist/. "$T/assets/app/"; rm -f "$T/assets/app/sw.js" "$T/assets/app/manifest.json"
 convert ../../pwa/dist/icon-maskable-512.png -resize 432x432 "$T/res/mipmap-xxxhdpi/ic_fg.png"
 sed "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$CODE\"/;s/android:versionName=\"[^\"]*\"/android:versionName=\"$V\"/" AndroidManifest.xml > "$T/AndroidManifest.xml"

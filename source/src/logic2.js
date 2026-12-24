@@ -35,7 +35,10 @@ function planSession(S,today,minutes,dow,can){
   add(RHYTHM2[dow],2,T("today's slot in your weekly rhythm"));
   const anyAssess=S.assess.length>0;
   if(!anyAssess)add("assess",4,T("no skill has been assessed yet"));
-  else if(retestDue(S,today))add("assess",5,T("your 4-week re-test is due"));
+  else{ // one test at a time, at least two days apart
+    const due=retestSkills(S,today,can),lastAny=S.assess.reduce((d,a)=>a.d>d?a.d:d,"");
+    if(due.length&&daysBetween(lastAny,today)>=2)add("assess",5,T`your 4-week re-test is due: ${due.map(k=>T(k)).join(", ")}`);
+  }
   const tested=SKILLS.map(([k])=>[k,S.skills[k]]).filter(x=>x[1]);
   if(tested.length>=2){
     const lo=Math.min(...tested.map(x=>lvlIdx(x[1].level))),hi=Math.max(...tested.map(x=>lvlIdx(x[1].level)));
@@ -43,6 +46,8 @@ function planSession(S,today,minutes,dow,can){
   }
   const prof=weaknessProfile(S,today),weakN=prof.filter(c=>c.status==="weak"||c.status==="recurring").length;
   if(weakN>=2)add("weak",1.5,T`${weakN} mistake areas keep coming back`);
+  const lis=(S.listening||[]).filter(x=>x.of&&daysBetween(x.d,today)<=14).slice(0,3);
+  if(lis.length>=2&&lis.reduce((a,x)=>a+x.score/x.of,0)/lis.length<.6)add("listen",1.5,T("you missed a lot in your last listening exercises"));
   const lastW=S.writings[0];if(lastW&&lastW.score!=null&&lastW.score<5&&daysBetween(lastW.d,today)<=7)add("write",1,T("your last text scored low, so a second attempt helps"));
   MAIN.forEach(m=>{const k=lastDone(S,m,today);if(k===0)add(m,-3);else if(k===null||k>=4)add(m,1,k===null?T("you haven't done this yet"):T`last done ${k} days ago`)});
   const order=["assess","weak","write","speak","listen","quiz"];

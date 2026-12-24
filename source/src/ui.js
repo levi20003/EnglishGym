@@ -9,10 +9,11 @@ function finishActivity(kind){const d=today();S.missions[d]=S.missions[d]||{};S.
 const DEFAULT_PROFILE={name:STANDALONE?"":"Paulik",level:"B1",minutes:45,goals:["Job interviews","Speaking confidently","Business emails"],interests:["Software and AI","IT support and networking","Databases","Cybersecurity","Business and investing","Gaming (GTA 6)","Sport","Travel","Film and series"],balance:50,weekDays:5};
 const P=()=>Object.assign({},DEFAULT_PROFILE,S.profile||{});
 const overall=()=>overallEstimate(S.skills);
-function contentLevel(){const o=overall();let l=(o&&o.level)||P().level||"B1";if(l==="A1")l="A2";if(l==="C2")l="C1";return l}
-const cIdx=()=>lvlIdx(contentLevel());
-/* practice difficulty: your level, nudged one step by recent accuracy (A2..C1) */
-const practiceIdx=()=>Math.min(lvlIdx("C1"),Math.max(lvlIdx("A2"),cIdx()+difficultyShift(S,today()).shift));
+/* The level of the material: the skill's own result where there is one ("grammar", "listening"…), else the overall estimate. */
+function contentLevel(skill){const o=overall();return skillLevel(S,skill||"",(o&&o.level)||P().level||"B1")}
+const cIdx=skill=>lvlIdx(contentLevel(skill));
+/* practice difficulty: your grammar and vocabulary level, nudged one step by recent accuracy (A2..C1) */
+const practiceIdx=()=>Math.min(lvlIdx("C1"),Math.max(lvlIdx("A2"),cIdx("grammar")+difficultyShift(S,today()).shift));
 const tgtRet=()=>targetRetention(S.revStats,today()).target;
 const learnCount=()=>Object.values(S.cards).filter(c=>cardStatus(c)==="learning").length;
 
@@ -35,13 +36,20 @@ const pct=x=>x==null?"–":Math.round(x*100)+"%";
 const STATUS_CLASS={"weak":"bad","recurring":"warn","developing":"","improving":"good","strong":"good","not enough data":""};
 function chip(text,cls){return h("span",{class:"chip "+(cls||"")},TX(text))}
 
+/* Lays out the answers in a new random order. pick(k,button,buttons) gets the answer's own number; buttons are listed by that number too. */
+function answerButtons(q,pick,attrs){
+  const box=h("div",{class:"opts"}),btns=[];
+  for(const k of optOrder(q.o.length)){btns[k]=h("button",Object.assign({class:"opt","data-k":k,onclick:()=>pick(k,btns[k],btns)},attrs?attrs(k):{}),q.o[k]);box.append(btns[k])}
+  return box;
+}
+const ruleName=m=>m.rule&&RULES[m.rule]?T(RULES[m.rule][0]):T(m.cat);
 /* ---------- answer handling (shared by quiz, practice, generated items) ---------- */
 function handleAnswer(q,chosen,src){
   const ok=chosen===q.a,d=today(),qid=q.id||null;
   recordEvent(S,q.cat,ok,src,qid,d);
   let note="";
-  if(ok){const m=creditCorrect(S,q.cat,qid,d);if(m){const n=(m.uses||[]).length;note=isMastered(m)?T`That fixed one of your mistakes: ${T(q.cat)}.`:T`Counts toward fixing a mistake: ${T(q.cat)} (${Math.min(n,3)}/3).`}}
-  else addMistake(S,{cat:q.cat,src,qid,q:q.q,yours:q.o[chosen],correct:q.o[q.a],note:q.n||""},d);
+  if(ok){const m=creditCorrect(S,q.cat,qid,d,q.rule);if(m)note=isMastered(m)?T`That fixed one of your mistakes: ${ruleName(m)}.`:T`Counts toward fixing a mistake: ${ruleName(m)} (${proofCount(m)}/3).`}
+  else addMistake(S,{cat:q.cat,src,qid,q:q.q,yours:q.o[chosen],correct:q.o[q.a],note:q.n||"",rule:q.rule},d);
   save();return{ok,note};
 }
 /* The bar grows from where it was on the last question. */
@@ -53,11 +61,11 @@ function runMCQ(panel,qs,src,title,onDone){
     if(i>=qs.length){onDone(score);return}
     const q=qs[i];
     panel.append(h("div",{class:"row"},h("span",{class:"eyebrow"},T`${title} · ${i+1} of ${qs.length}`),h("span",{class:"tag"},T(q.cat))),bar(i,qs.length),qHead(q.q,"ask"));
-    const opts=h("div",{class:"opts"}),fb=h("div",{class:"answer","aria-live":"polite"});
-    q.o.forEach((o,k)=>opts.append(h("button",{class:"opt",onclick:()=>{if(answered)return;answered=true;const r=handleAnswer(q,k,src);const btns=[...opts.children];btns[q.a].classList.add("right");
+    const fb=h("div",{class:"answer","aria-live":"polite"});
+    const opts=answerButtons(q,(k,b,btns)=>{if(answered)return;answered=true;const r=handleAnswer(q,k,src);btns[q.a].classList.add("right");
       if(r.ok){score++;run++;Fx.right(run);fb.append(h("p",{class:"good-t"},T("Correct. ")+TX(q.n||"")));if(run>=3)fb.append(h("p",{class:"combo"},icon("flame"),T`${run} in a row`))}else{run=0;Fx.wrong();btns[k].classList.add("wrong");fb.append(h("p",{class:"bad-t"},T("Not quite. ")+TX(q.n||"")))}
       if(r.note)fb.append(h("p",{class:"small muted"},r.note));
-      const nb=h("button",{class:"btn primary",style:"margin-top:10px",onclick:()=>{i++;answered=false;draw()}},i+1<qs.length?T("Next"):T("See result"));fb.append(nb);nb.focus()}},o)));
+      const nb=h("button",{class:"btn primary",style:"margin-top:10px",onclick:()=>{i++;answered=false;draw()}},i+1<qs.length?T("Next"):T("See result"));fb.append(nb);nb.focus()});
     panel.append(opts,fb);
   }
   draw();
@@ -161,8 +169,7 @@ cards(m){
     else{
       const names=["Again","Hard","Good","Easy"],cls=["again","","","easy"];
       panel.append(h("div",{class:"rate"},names.map((n,k)=>h("button",{class:"btn "+cls[k],onclick:()=>{
-        const before=S.cards[c.id];S.cards[c.id]=rateCard(before,k,today(),tgtRet());if(k)Fx.right(0);else Fx.buzz(18);if(!before)S.cards[c.id].first=today();
-        if(before){const d=today();const r=S.revStats[d]||(S.revStats[d]={n:0,ok:0});r.n++;if(k>0)r.ok++}
+        reviewCard(S,c.id,k,today());if(k)Fx.right(0);else Fx.buzz(18);
         if(k===0)queue.push(c);i++;done++;shown=false;typed=null;save();draw()}},T(n),h("small",{},nextLabel(st,k))))));
     }
   }
@@ -183,16 +190,17 @@ weak(m){
   const d=today(),prof=weaknessProfile(S,d);
   const open=S.mistakes.filter(x=>!isMastered(x));
   m.append(h("div",{class:"panel"},h("div",{class:"eyebrow"},T("Weak spots")),h("h1",{},prof.length?T("Your mistake profile"):T("No data yet")),
-    h("p",{class:"muted small"},T("Built from quizzes, practice, writing and speaking feedback over the last 4 weeks. A mistake only counts as fixed after you get 3 different questions on it right, on at least 2 different days.")),
+    h("p",{class:"muted small"},T("Built from quizzes, practice, writing and speaking feedback over the last 4 weeks. A mistake counts as fixed only after 3 different questions on the same rule, on at least 2 days, and one of them is the question you missed.")),
     prof.length?h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},h("th",{},T("Area")),h("th",{},T("Status")),h("th",{},T("Accuracy, 4 wks")),h("th",{},T("Errors, 4 wks")),h("th",{},T("Open|col")))),h("tbody",{},prof.map(c=>h("tr",{},h("td",{},T(c.cat)),h("td",{},chip(c.status,STATUS_CLASS[c.status])),h("td",{class:"num"},pct(c.acc)+(c.accPrev!=null?T` (was ${pct(c.accPrev)})`:"")),h("td",{class:"num"},c.err28),h("td",{class:"num"},c.open)))))):h("p",{class:"muted"},T("Take a quiz or get writing feedback, and your weak spots will appear here.")),
     h("div",{class:"row"},h("button",{class:"btn primary",disabled:!open.length,onclick:()=>go("practice")},T("Practise my weak spots")),(n=>n?h("button",{class:"btn",onclick:()=>go("fix")},T`Review due mistakes (${n})`):null)(mistakeQueue(S,d,P().minutes).total),open.length?h("span",{class:"small muted"},T`${open.length} open mistakes`):null)));
   const byCat={};open.forEach(x=>(byCat[x.cat]=byCat[x.cat]||[]).push(x));
   for(const c of prof.filter(c=>byCat[c.cat])){
     m.append(h("details",{class:"panel"},h("summary",{},h("b",{},T(c.cat)),T` · ${byCat[c.cat].length} open`),byCat[c.cat].slice(0,30).map(x=>h("div",{class:"corr"},
       h("div",{},x.src==="quiz"||x.src==="practice"?h("span",{},qText(x.q)+" "):null,h("del",{},x.yours)," → ",h("ins",{},x.correct)),
-      h("div",{class:"row"},h("span",{class:"small muted",style:"flex:1"},[TX(x.note),T(x.src),x.d,(x.n||1)>1?T`made ${x.n} times, last on ${lastSeen(x)}`:null,T`${(x.uses||[]).length}/3 correct uses`].filter(Boolean).join(" · ")),h("button",{class:"btn ghost",onclick:()=>{S.mistakes=S.mistakes.filter(y=>y!==x);(S.gone=S.gone||{})[x.id]=d;save();render()}},T("Not a mistake")))))));
+      h("div",{class:"row"},h("span",{class:"small muted",style:"flex:1"},[TX(x.note),x.rule?ruleName(x):null,T(x.src),x.d,(x.n||1)>1?T`made ${x.n} times, last on ${lastSeen(x)}`:null,T`${proofCount(x)}/3 correct uses`].filter(Boolean).join(" · ")),h("button",{class:"btn ghost",onclick:()=>{S.mistakes=S.mistakes.filter(y=>y!==x);(S.gone=S.gone||{})[x.id]=d;save();render()}},T("Not a mistake")))))));
   }
-  const fixed=S.mistakes.filter(isMastered).length;if(fixed)m.append(h("p",{class:"muted small"},T`${fixed} mistakes fixed so far.`));
+  const proven=S.mistakes.filter(isProven).length,practised=S.mistakes.filter(isPractised).length;
+  if(proven)m.append(h("p",{class:"muted small"},T`${proven} mistakes fixed so far.`));if(practised)m.append(h("p",{class:"muted small"},T`${practised} more were practised: decided by topic, not by the exact rule.`));
 },
 practice(m){
   const d=today(),tg=targetedItems(S,GRAMMAR.concat(S.genItems),d,8,practiceIdx());
@@ -203,11 +211,11 @@ practice(m){
     panel.innerHTML="";const w=aiWait(T`Claude is writing fresh questions on ${cats.map(c=>T(c)).join(T(" and "))}…`);panel.append(w.el);
     try{
       const ex=S.mistakes.filter(x=>cats.includes(x.cat)&&!isMastered(x)).slice(0,6).map(x=>`- wrote "${x.yours}" instead of "${x.correct}"`).join("\n");
-      const r=await askClaude(`Write 8 multiple-choice English practice questions for a Hungarian learner at CEFR ${contentLevel()}, targeting these error categories: ${cats.join(", ")}.
+      const r=await askClaude(`Write 8 multiple-choice English practice questions for a Hungarian learner at CEFR ${contentLevel("grammar")}, targeting these error categories: ${cats.join(", ")}.
 Recent mistakes by this learner:\n${ex||"(none recorded)"}
 Use new, natural, contemporary sentences in varied contexts (IT support, databases, networking, business, gaming, sport, travel, daily life). Each question has one gap shown as ___ and exactly 4 options with exactly one correct answer. Do not reuse the learner's sentences.
-Return ONLY a JSON array of {"q":"sentence with ___","o":["","","",""],"a":index of correct option 0-3,"cat":"one of: ${cats.join(", ")}","n":"one-line explanation"}.${aiLang('every "n"')}`,{json:true,signal:w.signal});
-      const ok=(Array.isArray(r)?r:[]).filter(validItem).map(x=>({id:"gen-"+hashStr(x.q),q:x.q.trim(),o:x.o.map(s=>s.trim()),a:x.a,cat:normalizeCat(x.cat),n:String(x.n||""),lvl:contentLevel(),gen:true}));
+Return ONLY a JSON array of {"q":"sentence with ___","o":["","","",""],"a":index of correct option 0-3,"cat":"one of: ${cats.join(", ")}","rule":"id of the exact rule it tests, or empty if none fits","n":"one-line explanation"}. Rule ids: ${RULE_LIST}.${aiLang('every "n"')}`,{json:true,signal:w.signal});
+      const ok=(Array.isArray(r)?r:[]).filter(validItem).map(x=>Object.assign({id:"gen-"+hashStr(x.q),q:x.q.trim(),o:x.o.map(s=>s.trim()),a:x.a,cat:normalizeCat(x.cat),n:String(x.n||""),lvl:contentLevel("grammar"),gen:true},validRule(x.rule,x.cat)?{rule:x.rule}:{}));
       if(!ok.length)throw{code:"invalid"};
       addPractice(S,ok);save();w.done();start(ok);
     }catch(e){w.done();panel.innerHTML="";panel.append(h("p",{class:"bad-t"},claudeErr(e)),h("button",{class:"btn",onclick:()=>go("weak")},T("Back")))}
@@ -229,7 +237,8 @@ assess(m){
     const prev=S.assess.filter(a=>a.skill===k).slice(-2);
     grid.append(h("div",{class:"panel"},h("div",{class:"row"},h("h3",{style:"flex:1"},T(label)),last?h("span",{class:"pill lvl"},last.level):chip(T("not tested"))),
       h("p",{class:"small muted"},desc+(time?" · "+time:"")),
-      last?h("p",{class:"small"},T`Last: ${last.d}${last.conf?T` · confidence ${T(last.conf)}`:""}${prev.length===2?T` · before: ${prev[0].level}`:""}${last.note?` · ${TX(last.note)}`:""}`):null,
+      last?h("p",{class:"small"},T`Last: ${last.d}${last.conf?T` · confidence ${T(testConf(last))}`:""}${prev.length===2?T` · before: ${prev[0].level}`:""}${last.note?` · ${TX(last.note)}`:""}`):null,
+      last&&testConf(last)!==last.conf?h("p",{class:"small muted"},T("This test showed its answers in a fixed order that could be guessed. A new test is more reliable.")):null,
       fn?h("button",{class:"btn "+(due||!last?"primary":""),disabled:(need==="claude"&&!sample)||(need==="tts"&&!tts),onclick:fn},last?(due?T("Re-test now (new questions)"):T("Re-test")):T("Start")):null,
       need==="claude"&&!sample?h("p",{},needsClaude(T("This test"))):null,
       need==="tts"&&!tts?h("p",{class:"small muted"},T("Needs audio (Chrome, Edge or the Claude desktop app).")):null));
@@ -273,8 +282,8 @@ function stateSummary(x){return T`${Object.keys(x.cards||{}).length} cards studi
 function backupPanel(){
   const out=h("div",{});
   const done=()=>{try{localStorage.setItem("eg-exported",today())}catch(e){}toast(T("Progress exported"))};
-  async function doExport(old){
-    const data=typeof old==="string"?old:exportText(),fname="english-gym-progress-"+(typeof old==="string"?"before-v7":today())+".json";
+  async function doExport(old,tag){
+    const data=typeof old==="string"?old:exportText(),fname="english-gym-progress-"+(typeof old==="string"?tag||"before-v7":today())+".json";
     if(downloads){try{await downloads.save({filename:fname,data});done();return}catch(e){if(e&&e.code==="declined")return}}
     if(!window.claude||STANDALONE){try{const a=h("a",{href:URL.createObjectURL(new Blob([data],{type:"application/json"})),download:fname});document.body.append(a);a.click();a.remove();done();return}catch(e){}}
     copyBox(data);
@@ -294,6 +303,7 @@ function backupPanel(){
     h("div",{class:"row"},h("button",{class:"btn",onclick:()=>doExport()},T("Export progress")),h("button",{class:"btn",onclick:()=>file.click()},T("Import from file")),
       h("button",{class:"btn ghost",onclick:()=>{out.innerHTML="";const ta=h("textarea",{placeholder:T("Paste exported progress here"),style:"min-height:90px"});out.append(ta,h("div",{class:"row"},h("button",{class:"btn",onclick:()=>tryImport(ta.value)},T("Import pasted text"))))}},T("Paste instead"))),
     beforeV7()?h("p",{class:"small muted"},T("A copy of your progress from before version 7 is kept on this device. ")," ",h("button",{class:"linkbtn",type:"button",onclick:()=>doExport(beforeV7())},T("Save that copy as a file"))):null,
+    beforeStrict()?h("p",{class:"small muted"},T("A copy of your progress from before version 7.0.1 is kept on this device. ")," ",h("button",{class:"linkbtn",type:"button",onclick:()=>doExport(beforeStrict(),"before-7.0.1")},T("Save that copy as a file"))):null,
     file,out);
 }
 /* Progress that lives only on this device: a reminder once a month to keep a copy somewhere else. */
@@ -325,7 +335,7 @@ function vocabQuestions(n){
     const other=shuffle(allCards().filter(x=>x.id!==c.id&&x.cat!==c.cat));
     const wrong=same.concat(other).slice(0,3).map(x=>x.w);
     const o=shuffle([c.w,...wrong]);
-    return{id:"v-"+c.id,q:`Which fits? “${blankOut(c.ex,c.w)}”`,o,a:o.indexOf(c.w),cat:"vocabulary",n:LANG==="hu"&&c.hu?`${c.w}: ${c.hu}`:`${c.w}: ${c.def}${c.hu?" ("+c.hu+")":""}`,lvl:c.lvl};
+    return{id:"v-"+c.id,q:`Which fits? “${blankOut(c.ex,c.w)}”`,o,a:o.indexOf(c.w),cat:"vocabulary",rule:"vo-deck",n:LANG==="hu"&&c.hu?`${c.w}: ${c.hu}`:`${c.w}: ${c.def}${c.hu?" ("+c.hu+")":""}`,lvl:c.lvl};
   });
 }
 function hashStr(s){let x=0;for(let i=0;i<s.length;i++)x=(x*31+s.charCodeAt(i))|0;return(x>>>0).toString(36)}
@@ -342,7 +352,7 @@ function addCardPanel(){
   const gen=h("button",{class:"btn",disabled:!sample,onclick:async()=>{
     gen.disabled=true;const w=aiWait(T("Claude is choosing 10 words for you…"));gen.parentNode.after(w.el);
     try{const p=P();const known=allCards().map(c=>c.w).join(", ");
-      const r=await askClaude(`Create 10 English vocabulary items for a CEFR ${contentLevel()} learner: a 23-year-old Hungarian Business IT student. Interests: ${p.interests.join(", ")}. Goals: ${p.goals.join(", ")}. About ${p.balance}% IT and Business, the rest general English. Prefer collocations, phrasal verbs and useful expressions over single rare words. Avoid: ${known}.
+      const r=await askClaude(`Create 10 English vocabulary items for a CEFR ${contentLevel("grammar")} learner: a 23-year-old Hungarian Business IT student. Interests: ${p.interests.join(", ")}. Goals: ${p.goals.join(", ")}. About ${p.balance}% IT and Business, the rest general English. Prefer collocations, phrasal verbs and useful expressions over single rare words. Avoid: ${known}.
 Return ONLY a JSON array of {"w":"expression","cat":"word|phrasal verb|collocation|expression|idiom|IT term|business term","hu":"accurate Hungarian meaning (not a literal word-for-word translation)","def":"simple English definition","ex":"natural, contemporary example sentence containing the expression","track":"it or gen"}.`,{json:true,signal:w.signal});
       let n=0;(Array.isArray(r)?r:[]).forEach(c=>{if(c&&typeof c.w==="string"&&typeof c.def==="string"&&typeof c.ex==="string"&&c.ex.toLowerCase().includes(c.w.toLowerCase().split(" ")[0])&&addCustom(c.w,c.cat,c.def,c.ex,c.track,c.hu))n++});
       toast(n?T`Added ${n} new items.`:T("Nothing usable came back. Try again."));if(n)go("cards");
@@ -353,6 +363,8 @@ Return ONLY a JSON array of {"w":"expression","cat":"word|phrasal verb|collocati
 
 /* ---------- assessments ---------- */
 function finishAssess(rec){S.assess.push(rec);S.skills[rec.skill]=rec;finishActivity("assess");save();renderHeader()}
+/* Answers of which one stays selected until the learner goes on. */
+function chooseOne(q,cur,pick){return answerButtons(q,(k,b,btns)=>{pick(k);btns.forEach((x,j)=>{x.classList.toggle("sel",j===k);x.setAttribute("aria-pressed",String(j===k))})},k=>({class:"opt"+(k===cur?" sel":""),"aria-pressed":String(k===cur)}))}
 function runGrammarTest(m){
   const set=nextSet(S,"grammar"),items=ASSESS_GRAMMAR[set].map(q=>Object.assign({},q,{o:q.o}));
   m.innerHTML="";const panel=h("div",{class:"panel"});m.append(panel);
@@ -362,13 +374,13 @@ function runGrammarTest(m){
     if(i>=items.length){
       const r=bandLevel(items,ans,.6),sc=ans.filter(Boolean).length,d=today();
       items.forEach((q,k)=>recordEvent(S,q.cat,ans[k],"assessment","a-"+set+k,d));
-      finishAssess({d,skill:"grammar",set,score:sc,of:items.length,level:r.level,conf:"medium",by:r.by});
+      finishAssess({d,skill:"grammar",set,score:sc,of:items.length,level:r.level,conf:"medium",mix:1,by:r.by});
       panel.append(h("div",{class:"eyebrow"},T`Grammar & vocabulary · set ${set}`),h("div",{class:"score"},r.level),h("p",{},T`${sc} of ${items.length} correct. ${LEVELS.map(L=>`${L} ${r.by[L].ok}/${r.by[L].n}`).join(" · ")}`),
         h("p",{class:"muted small"},T("A level counts as reached when you get at least 3 of its 5 questions right and all easier levels are reached. This measures grammar and vocabulary only; speaking and writing are assessed separately.")),
         h("button",{class:"btn primary",onclick:()=>go("assess")},T("Back to assessments")));return}
     const q=items[i];
     panel.append(h("div",{class:"eyebrow"},T`Grammar & vocabulary · ${i+1} of ${items.length}`),h("div",{class:"progressbar"},h("i",{style:`width:${i/items.length*100}%`})),qHead(q.q),
-      h("div",{class:"opts"},q.o.map((o,k)=>h("button",{class:"opt",onclick:()=>{ans[i]=k===q.a;i++;draw()}},o))),
+      answerButtons(q,k=>{ans[i]=k===q.a;i++;draw()}),
       h("button",{class:"btn ghost",onclick:()=>{ans[i]=false;i++;draw()}},T("I don't know")));
   }
   draw();
@@ -382,11 +394,11 @@ function runReadingTest(m){
     panel.innerHTML="";
     if(ti>=texts.length){
       const r=bandLevel(flat,ans,.6),sc=ans.filter(Boolean).length;
-      finishAssess({d:today(),skill:"reading",set,score:sc,of:flat.length,level:r.level,conf:"medium",by:r.by});
+      finishAssess({d:today(),skill:"reading",set,score:sc,of:flat.length,level:r.level,conf:"medium",mix:1,by:r.by});
       panel.append(h("div",{class:"eyebrow"},T`Reading · set ${set}`),h("div",{class:"score"},r.level),h("p",{},T`${sc} of ${flat.length} correct. ${LEVELS.map(L=>`${L} ${r.by[L].ok}/${r.by[L].n}`).join(" · ")}`),h("p",{class:"muted small"},T("A level counts when you answer at least 2 of its 3 questions correctly and all easier texts are passed.")),h("button",{class:"btn primary",onclick:()=>go("assess")},T("Back to assessments")));return}
     const t=texts[ti],sel=[];
     panel.append(h("div",{class:"eyebrow"},T`Reading · text ${ti+1} of ${texts.length}`),h("div",{class:"progressbar"},h("i",{style:`width:${ti/texts.length*100}%`})),h("h2",{lang:"en"},t.title),h("div",{class:"reading"},t.text));
-    t.qs.forEach((q,qi)=>{const opts=h("div",{class:"opts"});q.o.forEach((o,k)=>opts.append(h("button",{class:"opt","aria-pressed":"false",onclick:()=>{sel[qi]=k;[...opts.children].forEach((b,j)=>{b.classList.toggle("sel",j===k);b.setAttribute("aria-pressed",String(j===k))})}},o)));panel.append(h("h3",{lang:"en"},(qi+1)+". "+q.q),opts)});
+    t.qs.forEach((q,qi)=>{const opts=chooseOne(q,null,k=>{sel[qi]=k});panel.append(h("h3",{lang:"en"},(qi+1)+". "+q.q),opts)});
     panel.append(h("button",{class:"btn primary",onclick:()=>{if(sel.filter(x=>x!=null).length<t.qs.length){toast(T("Answer all three questions (guess if you need to)."));return}t.qs.forEach((q,qi)=>ans.push(sel[qi]===q.a));ti++;draw()}},ti+1<texts.length?T("Next text"):T("Finish")));
   }
   draw();

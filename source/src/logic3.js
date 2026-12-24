@@ -38,6 +38,18 @@ function rateCard(s,r,today,target){
   s.ease=Math.round((1.3+(10-n.diff)*.2)*100)/100;
   s.due=addDays(today,s.interval);s.last=today;return s;
 }
+/* One review of a card. The recall numbers count only its first try of the day; a second try in the same session says little about memory.
+   `reviews` keeps every try (r: 0 Again … 3 Easy, t: 1 = not the first today) for finer planning later. */
+const REVIEW_CAP=6000;
+function reviewCard(S,id,r,today){
+  markStrict(S,today);
+  const before=S.cards[id],again=!!before&&before.last===today;
+  S.cards[id]=rateCard(before,r,today,targetRetention(S.revStats,today).target);
+  if(!before)S.cards[id].first=today;
+  if(before&&!again){const x=S.revStats[today]||(S.revStats[today]={n:0,ok:0});x.n++;if(r>0)x.ok++}
+  S.reviews=(S.reviews||[]).concat([again?{d:today,id,r,t:1}:{d:today,id,r}]).slice(-REVIEW_CAP);
+  return S.cards[id];
+}
 /* Target retention adapts to how well you actually remember: struggling -> shorter gaps, breezing -> longer gaps. */
 function targetRetention(revStats,today){
   let n=0,ok=0;for(let k=0;k<14;k++){const r=(revStats||{})[addDays(today,-k)];if(r){n+=r.n;ok+=r.ok}}
@@ -79,11 +91,11 @@ function reviewMistake(m,ok,today,target){
   m.rv={stab:n.stab,diff:n.diff,due:addDays(today,n.interval),last:today,n:((m.rv&&m.rv.n)||0)+1,ok:((m.rv&&m.rv.ok)||0)+(ok?1:0)};
   return m.rv;
 }
-/* A fresh question on the same rule: this is what can count toward fixing the mistake. */
-function freshItemFor(S,m,pool,today){
+/* A fresh question on the same rule: this is what can count toward fixing the mistake. A mistake without a known rule takes one from its category, up to level maxIdx. */
+function freshItemFor(S,m,pool,today,maxIdx){
   const recentOk=new Set(S.events.filter(e=>e.ok&&e.d>=addDays(today,-2)).map(e=>e.qid));
-  const used=new Set((m.uses||[]).map(u=>u.qid));
-  return pool.find(q=>q.cat===m.cat&&q.id!==m.qid&&!recentOk.has(q.id)&&!used.has(q.id))||null;
+  const used=new Set(usesOf(m).map(u=>u.qid));
+  return pool.find(q=>(m.rule?q.rule===m.rule:q.cat===m.cat&&(maxIdx==null||lvlIdx(q.lvl||"B1")<=maxIdx))&&q.id!==m.qid&&!recentOk.has(q.id)&&!used.has(q.id))||null;
 }
 
 /* ---- practice difficulty follows your recent accuracy (content only; your level estimate never changes from this) ---- */

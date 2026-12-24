@@ -1,6 +1,6 @@
 // Saving tests in a real browser with a fake account store shared by two "devices". Run: node test/sync.smoke.js [outdir]
 const {chromium}=require('playwright');const path=require('path');
-const out=process.argv[2]||path.resolve(__dirname,'../..');
+const out=process.argv[2]||path.join(__dirname,'out');
 const page0='file://'+path.resolve(__dirname,'../english-gym.html');
 (async()=>{const b=require('./english')(await chromium.launch());let fails=0;const errs=[];const ok=(c,m)=>{console.log((c?"  ok  ":"  FAIL ")+m);if(!c)fails++};
 const mk=()=>({docs:{},fail:false,cache:false,writes:0,big:0});
@@ -34,6 +34,12 @@ async function device(acct,local,delay){
  await Promise.all([p.settle(),q.settle()]);await p.evaluate(()=>refreshFromAccount());await q.evaluate(()=>refreshFromAccount());await p.settle();await q.settle();await p.evaluate(()=>refreshFromAccount());
  const [x,y]=await Promise.all([p,q].map(z=>z.evaluate(()=>[S.events.map(e=>e.qid).sort().join(),Object.keys(S.cards).length,S.mistakes[0].n])));
  ok(JSON.stringify(x)===JSON.stringify(y)&&x[0]==="g1,pc,phone"&&x[1]===51&&x[2]===2,"both devices end with both sets of work "+JSON.stringify([x,y]));
+ // 2b. both save in the very same millisecond: each must still notice the other's work
+ for(const z of [p,q])await z.evaluate(()=>{const t=Date.now()+60000;window.__now=Date.now;Date.now=()=>Math.floor(t/600000)*600000+600000});
+ await p.evaluate(()=>{recordEvent(S,"passive",true,"quiz","same-pc",today());save()});await q.evaluate(()=>{recordEvent(S,"linkers",true,"quiz","same-phone",today());save()});
+ await Promise.all([p.settle(),q.settle()]);for(const z of [p,q,p])await z.evaluate(()=>refreshFromAccount());await q.settle();await p.evaluate(()=>refreshFromAccount());
+ const same=await Promise.all([p,q].map(z=>z.evaluate(()=>S.events.filter(e=>/^same-/.test(e.qid)).length)));ok(same.join()==="2,2","saving in the same millisecond loses nothing "+same);
+ for(const z of [p,q])await z.evaluate(()=>{Date.now=window.__now});
  // 3. account unreachable, then back
  a.fail=true;await p.evaluate(()=>{S.cards.d61={due:today(),last:today(),reps:1,interval:1};save()});await p.settle();await p.settle();
  ok(await p.isVisible('#savebar')&&(await p.sync())==="Not fully saved","clear warning when the account can't be reached");await p.screenshot({path:path.join(out,'v6-savebar-390.png')});

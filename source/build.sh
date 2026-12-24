@@ -10,6 +10,6 @@ cd "$(dirname "$0")"
   echo '</style>'
   cat src/shell.html
   echo '<script>'
-  cat src/i18n.js src/lang/hu.js src/content.js src/content2.js src/content3.js src/content4.js src/lang/hu-notes.js src/logic.js src/logic2.js src/logic3.js src/logic4.js src/logic5.js src/logic6.js src/store.js src/ai.js src/ui.js src/ui3.js src/ui4.js src/ui5.js src/ui6.js src/ui7.js src/ui2.js
+  cat src/i18n.js src/lang/hu.js src/content.js src/content2.js src/content3.js src/content4.js src/content5.js src/lang/hu-notes.js src/logic.js src/logic2.js src/logic3.js src/logic4.js src/logic5.js src/logic6.js src/store.js src/ai.js src/ui.js src/ui3.js src/ui4.js src/ui5.js src/ui6.js src/ui7.js src/ui2.js
   echo '</script>'
 } > english-gym.html

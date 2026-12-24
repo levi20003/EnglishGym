@@ -14,7 +14,7 @@ for(const m of rd(path.join(__dirname,"../app/android/src/com/levi20003/englishg
 for(const m of rd(path.join(src,"shell.html")).matchAll(/data-tl?="([^"]+)"/g))keys.add(m[1]);
 
 const ctx={console,localStorage:{getItem:()=>null}};vm.createContext(ctx);
-for(const f of ["i18n","lang/hu","content","content2","content3","content4","lang/hu-notes","logic","logic2","logic3","logic4","logic5","logic6"])vm.runInContext(rd(path.join(src,f+".js")).replace(/^const /gm,"var ").replace(/^let /gm,"var "),ctx);
+for(const f of ["i18n","lang/hu","content","content2","content3","content4","content5","lang/hu-notes","logic","logic2","logic3","logic4","logic5","logic6"])vm.runInContext(rd(path.join(src,f+".js")).replace(/^const /gm,"var ").replace(/^let /gm,"var "),ctx);
 const L=ctx,hu=L.DICT.hu;
 ok(L.LANG==="hu","Hungarian is the language when nothing was chosen");
 ok(keys.size>650,"the texts of the interface were found ("+keys.size+")");
@@ -22,7 +22,7 @@ const miss=[...keys].filter(k=>!(k in hu));ok(!miss.length,"every text in the co
 
 /* Labels and explanations that live in data. */
 const data=new Set(),add=(...a)=>a.flat(3).forEach(x=>typeof x==="string"&&x&&data.add(x));
-add(L.CATS,"other",L.SKILLS.map(x=>x),L.PRON.map(p=>[p.focus,p.tip]),L.TEXT_TYPES.map(t=>[t[1],t[2]]),L.PROMPTS.map(p=>[p.title,p.task]),Object.values(L.ASSESS_WRITING),L.SCENARIOS.map(s=>[s.title,s.desc,s.who]),L.SITUATIONS.map(s=>s[1]),L.DECK.map(c=>[c.note,c.type]),L.GRAMMAR.map(q=>q.n),L.RANKS.map(r=>Array.isArray(r)?r.filter(x=>isNaN(x)):r.name));
+add(L.CATS,"other",L.SKILLS.map(x=>x),L.PRON.map(p=>[p.focus,p.tip]),L.TEXT_TYPES.map(t=>[t[1],t[2]]),L.PROMPTS.map(p=>[p.title,p.task]),Object.values(L.ASSESS_WRITING),L.SCENARIOS.map(s=>[s.title,s.desc,s.who]),L.SITUATIONS.map(s=>s[1]),L.DECK.map(c=>[c.note,c.type]),L.GRAMMAR.map(q=>q.n),Object.values(L.RULES).map(r=>r[0]),L.RANKS.map(r=>Array.isArray(r)?r.filter(x=>isNaN(x)):r.name));
 add(L.BADGES.map(b=>Array.isArray(b)?b.filter(x=>typeof x==="string"&&/[ A-Z]/.test(x)):[b.name,b.how]),Object.values(L.MODE_LABEL),L.REAL_AUDIO.map(r=>r[r.length-1]));
 const dm=[...data].filter(k=>!(k in hu));ok(!dm.length,"every label and explanation in the data is translated ("+data.size+")",list(dm));
 const notes=L.GRAMMAR.filter(q=>q.n&&!L.NOTES_HU[q.id]);ok(!notes.length,"every built-in question has its own Hungarian explanation",list(notes.map(q=>q.id)));

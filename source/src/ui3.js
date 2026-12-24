@@ -13,7 +13,7 @@ function realAudioPanel(){return h("div",{class:"panel"},h("h3",{},T("Real recor
 
 /* ---------- listening ---------- */
 VIEWS.listen=function(m){
-  const L=cIdx(),items=LISTENING.concat(S.listenGen||[]);
+  const L=cIdx("listening"),items=LISTENING.concat(S.listenGen||[]);
   const acc=S.listening.slice(0,10);
   m.append(h("div",{class:"panel"},h("div",{class:"eyebrow"},T("Listening")),h("h1",{},T("Listen first, read later")),
     h("p",{class:"muted small"},T`Each exercise: listen without the text, answer the questions, then check the transcript and key vocabulary. ${T(GEN_LABEL)}`),
@@ -22,7 +22,7 @@ VIEWS.listen=function(m){
   const list=h("div",{class:"scen"});
   items.slice().sort((a,b)=>Math.abs(lvlIdx(a.lvl)-L)-Math.abs(lvlIdx(b.lvl)-L)).forEach(x=>{
     const done=S.listening.filter(r=>r.id===x.id);
-    list.append(h("button",{disabled:!tts,onclick:()=>runListening(m,x)},h("span",{class:"row",style:"gap:6px"},h("span",{class:"tag"},x.lvl),h("span",{class:"tag"},x.variety==="UK"?T("British English"):T("American English")),x.gen?h("span",{class:"tag"},T("Claude script")):null),h("b",{lang:LANG==="en"?null:"en"},x.title),done.length?h("span",{class:"small muted"},T`done ${done.length}×, best ${Math.max(...done.map(r=>r.score))}/${done[0].of}`):h("span",{class:"small muted"},Object.keys(x.speakers).length>1?T("Dialogue"):T("Monologue"))));
+    list.append(h("button",{disabled:!tts,onclick:()=>runListening(m,x)},h("span",{class:"row",style:"gap:6px"},h("span",{class:"tag"},x.lvl),h("span",{class:"tag"},x.variety==="UK"?T("British English"):T("American English")),x.gen?h("span",{class:"tag"},T("Claude script")):null),h("b",{lang:LANG==="en"?null:"en"},x.title),done.length?h("span",{class:"small muted"},T`done ${done.length}×, best ${Math.max(...done.map(r=>r.score))}/${done[0].of}`,done[0].miss&&done[0].miss.length?T` · ${done[0].miss.length} missed last time`:""):h("span",{class:"small muted"},Object.keys(x.speakers).length>1?T("Dialogue"):T("Monologue"))));
   });
   const gen=h("button",{class:"btn",disabled:!sample||!tts,onclick:async()=>{
     gen.disabled=true;const w=aiWait(T("Claude is writing a new exercise…"));gen.parentNode.after(w.el);
@@ -31,7 +31,7 @@ VIEWS.listen=function(m){
   m.append(h("div",{class:"panel"},h("h3",{},T("Exercises")),list,h("div",{class:"row"},gen,h("span",{class:"small muted"},T("Claude writes the script and questions; the audio is then generated.")))),realAudioPanel());
 };
 async function generateListening(signal){
-  const p=P(),lvl=contentLevel(),variety=Math.random()<.5?"UK":"US";
+  const p=P(),lvl=contentLevel("listening"),variety=Math.random()<.5?"UK":"US";
   const topic=shuffle(p.interests)[0]||"technology";
   const r=await askClaude(`Write a realistic listening exercise for a CEFR ${lvl} learner (Hungarian Business IT student). Topic area: ${topic}. Use consistent ${variety==="UK"?"British":"American"} English spelling and vocabulary. Make it natural, contemporary and specific, like real speech (fillers, reformulations), not a textbook. 180-300 words total, 1 to 3 speakers with first names.
 Then 4 comprehension questions (gist, detail, inference, meaning of a phrase in context), 4 options each, exactly one correct.
@@ -56,9 +56,9 @@ function runListening(m,x){
     if(stage==="listen"){panel.append(controls(),h("p",{},T("Listen once for the general idea. You can play it again while you answer.")),h("button",{class:"btn",onclick:()=>{stage="questions";draw()}},T("Show the questions")));return}
     if(stage==="questions"){
       panel.append(controls());
-      x.qs.forEach((q,qi)=>{const opts=h("div",{class:"opts"});q.o.forEach((o,k)=>opts.append(h("button",{class:"opt"+(sel[qi]===k?" sel":""),"aria-pressed":String(sel[qi]===k),onclick:()=>{sel[qi]=k;[...opts.children].forEach((b,j)=>{b.classList.toggle("sel",j===k);b.setAttribute("aria-pressed",String(j===k))})}},o)));panel.append(h("h3",{lang:"en"},(qi+1)+". "+q.q),opts)});
+      x.qs.forEach((q,qi)=>{const opts=chooseOne(q,sel[qi],k=>{sel[qi]=k});panel.append(h("h3",{lang:"en"},(qi+1)+". "+q.q),opts)});
       panel.append(h("button",{class:"btn primary",onclick:()=>{if(sel.filter(v=>v!=null).length<x.qs.length){toast(T("Answer every question (guess if you need to)."));return}stopAudio();stage="review";
-        const score=x.qs.filter((q,i)=>sel[i]===q.a).length;S.listening.unshift({d:today(),id:x.id,lvl:x.lvl,score,of:x.qs.length,plays});S.listening=S.listening.slice(0,200);finishActivity("listen");draw()}},T("Check answers")));return}
+        const miss=x.qs.map((q,i)=>sel[i]===q.a?-1:i).filter(i=>i>=0);S.listening.unshift({d:today(),id:x.id,lvl:x.lvl,score:x.qs.length-miss.length,of:x.qs.length,plays,miss});S.listening=S.listening.slice(0,200);finishActivity("listen");draw()}},T("Check answers")));return}
     const score=x.qs.filter((q,i)=>sel[i]===q.a).length;
     panel.append(h("div",{class:"row"},h("div",{class:"score"},`${score}/${x.qs.length}`),h("p",{class:"muted",style:"flex:1;min-width:200px"},T`You played it ${plays}×. ${plays>2?T("Next time, try to answer after two plays."):""}${score===x.qs.length?T(" Excellent."):""}`))) ;
     x.qs.forEach((q,i)=>panel.append(h("p",{class:sel[i]===q.a?"good-t":"bad-t"},h("span",{lang:"en"},`${i+1}. ${q.q} `,h("b",{},q.o[q.a])),sel[i]===q.a?"":T` (you chose: ${q.o[sel[i]]})`)));
@@ -76,13 +76,13 @@ function runListeningTest(m){
   function draw(){
     panel.innerHTML="";
     if(ii>=items.length){const r=bandLevel(flat,ans,.6),sc=ans.filter(Boolean).length;
-      finishAssess({d:today(),skill:"listening",set,score:sc,of:flat.length,level:r.level,conf:"medium",by:r.by,note:"generated audio"});
+      finishAssess({d:today(),skill:"listening",set,score:sc,of:flat.length,level:r.level,conf:"medium",mix:1,by:r.by,note:"generated audio"});
       panel.append(h("div",{class:"eyebrow"},T`Listening · set ${set}`),h("div",{class:"score"},r.level),h("p",{},T`${sc} of ${flat.length} correct. ${LEVELS.map(L=>`${L} ${r.by[L].ok}/${r.by[L].n}`).join(" · ")}`),h("p",{class:"muted small"},T("Based on generated audio with clear voices. Real conversations with accents and noise are harder, so treat this as an upper estimate.")),h("button",{class:"btn primary",onclick:()=>go("assess")},T("Back to assessments")));return}
     const it=items[ii],sel=[];let plays=0;
     const st=h("span",{class:"small muted"},T("You can play each recording twice."));
     const pb=h("button",{class:"btn primary",onclick:()=>{if(plays>=2)return;plays++;pb.disabled=true;st.textContent=T`Playing (${plays} of 2)…`;playScript(it).catch(()=>{}).finally(()=>{st.textContent=T`Played ${plays} of 2`;pb.disabled=plays>=2})}},T("Play"));
     panel.append(h("div",{class:"eyebrow"},T`Listening assessment · ${ii+1} of ${items.length}`),h("div",{class:"progressbar"},h("i",{style:`width:${ii/items.length*100}%`})),h("p",{class:"small muted"},T(GEN_LABEL)),h("div",{class:"row"},pb,st));
-    it.qs.forEach((q,qi)=>{const opts=h("div",{class:"opts"});q.o.forEach((o,k)=>opts.append(h("button",{class:"opt",onclick:()=>{sel[qi]=k;[...opts.children].forEach((b,j)=>b.classList.toggle("sel",j===k))}},o)));panel.append(h("h3",{lang:"en"},(qi+1)+". "+q.q),opts)});
+    it.qs.forEach((q,qi)=>{const opts=chooseOne(q,null,k=>{sel[qi]=k});panel.append(h("h3",{lang:"en"},(qi+1)+". "+q.q),opts)});
     panel.append(h("button",{class:"btn",onclick:()=>{if(!plays){toast(T("Play the recording first."));return}if(sel.filter(v=>v!=null).length<it.qs.length){toast(T("Answer all three questions."));return}stopAudio();it.qs.forEach((q,qi)=>ans.push(sel[qi]===q.a));ii++;draw()}},ii+1<items.length?T("Next recording"):T("Finish")));
   }
   draw();
@@ -148,7 +148,7 @@ VIEWS.progress=function(m){
     h("p",{class:"small muted"},T("Levels change only through assessments. Estimates, not certification."))));
   const cmp=compare4w(S,d);const fmt=(v,k)=>v==null?"–":k==="pct"?pct(v):num(v.toFixed(1))+"/10";
   m.append(h("div",{class:"panel"},h("h3",{},T("Learning outcomes: last 4 weeks vs the 4 weeks before")),h("div",{class:"tablewrap"},h("table",{},h("thead",{},h("tr",{},h("th",{},T("Measure")),h("th",{},T("Before")),h("th",{},T("Last 4 weeks")),h("th",{},T("Change")))),h("tbody",{},cmp.map(([l,a,b,k])=>h("tr",{},h("td",{},T(l)),h("td",{class:"num"},fmt(a,k)),h("td",{class:"num"},fmt(b,k)),h("td",{class:"num "+(a!=null&&b!=null?(b>a?"good-t":b<a?"bad-t":""):"")},a!=null&&b!=null?(b>a?T("better"):b<a?T("worse"):T("same")):"–")))))),
-    h("div",{class:"stats"},stat(Object.values(S.cards).filter(c=>cardStatus(c)==="mastered").length,T("words mastered"),T("21+ day interval")),stat(dueQueue(S.cards,allCards(),d,P().minutes).total,T("awaiting review")),stat(S.mistakes.filter(x=>x.fixedAt&&!x.manual).length,T("mistakes fixed"),T("proven 3 times")))));
+    h("div",{class:"stats"},stat(Object.values(S.cards).filter(c=>cardStatus(c)==="mastered").length,T("words mastered"),T("21+ day interval")),stat(dueQueue(S.cards,allCards(),d,P().minutes).total,T("awaiting review")),stat(S.mistakes.filter(isProven).length,T("mistakes fixed"),T("3 questions on the same rule")),S.mistakes.some(isPractised)?stat(S.mistakes.filter(isPractised).length,T("mistakes practised"),T("decided by topic, before 7.0.1 or from a text")):null)));
   const ws=S.writings.slice(0,12).reverse().filter(w=>w.score!=null);
   const ls=(S.listening||[]).slice(0,12).reverse();
   m.append(h("div",{class:"grid2"},h("div",{class:"panel"},h("h3",{},T("Writing score trend")),sparkline(ws.map(w=>w.score),10,v=>v+"/10")),h("div",{class:"panel"},h("h3",{},T("Listening accuracy trend")),sparkline(ls.map(x=>x.score/x.of),1,v=>pct(v)))));

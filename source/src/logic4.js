@@ -27,7 +27,7 @@ function mergeMistake(a,b){
   if(na===nb){ // same history of errors: join the correct uses
     const keys=new Set((a.uses||[]).map(u=>u.d+"|"+u.qid));
     out.uses=(a.uses||[]).concat((b.uses||[]).filter(u=>!keys.has(u.d+"|"+u.qid)));
-    out.fixedAt=a.fixedAt||b.fixedAt||null;
+    out.fixedAt=a.fixedAt||b.fixedAt||null;if(a.proof||b.proof)out.proof=a.proof||b.proof;
     const ra=a.rv||{},rb=b.rv||{};out.rv=(rb.last||"")>(ra.last||"")?b.rv:(a.rv||b.rv);
   }
   if(a.seen||b.seen)out.seen=seen;
@@ -54,6 +54,8 @@ function mergeStates(a,b,opts){
   const ms=(a.mistakes||[]).map(m=>{seenIds.add(m.id);return mb.has(m.id)?mergeMistake(m,mb.get(m.id)):m}).concat((b.mistakes||[]).filter(m=>!seenIds.has(m.id)));
   out.mistakes=ms.filter(m=>!out.gone[m.id]).sort(byDateDesc);
   out.events=unionLists(a.events||[],b.events||[]).sort(byDateAsc).slice(-EVENT_CAP);
+  if(a.reviews||b.reviews)out.reviews=unionLists(a.reviews||[],b.reviews||[]).sort(byDateAsc).slice(-REVIEW_CAP);
+  if(a.strictFrom||b.strictFrom)out.strictFrom=[a.strictFrom,b.strictFrom].filter(Boolean).sort()[0];
   // "Time today": the latest choice counts; a copy that never had one must not clear it
   const pa=a.planMinAt||0,pb=b.planMinAt||0;out.planMin=pa!==pb?(pa>pb?a:b).planMin:(newer.planMin||older.planMin||null);if(pa||pb)out.planMinAt=Math.max(pa,pb);
   out.writings=trimRecords(unionRecords(a.writings||[],b.writings||[]),FULL_TEXTS,MAX_TEXTS);
@@ -89,7 +91,8 @@ function splitState(S,limit){
   limit=limit||DOC_LIMIT;
   const core=Object.assign({},S),parts={};
   const put=(name,list)=>{if(list&&list.length)for(const[n,l]of chunkList("p-"+name,list,limit))parts[n]=l};
-  for(const[key,name]of[["events","events"],["mistakes","mistakes"],["writings","texts"]]){
+  for(const[key,name]of[["events","events"],["mistakes","mistakes"],["writings","texts"],["reviews","reviews"]]){
+    if(!S[key])continue;
     const by={};for(const x of S[key]||[]){const m=String(x.d||"").slice(0,7)||"none";(by[m]=by[m]||[]).push(x)}
     for(const m of Object.keys(by))put(name+"."+m+".",by[m]);
     core[key]=[];
@@ -98,7 +101,7 @@ function splitState(S,limit){
   if(utf8Len(JSON.stringify({json:JSON.stringify(core)}))>limit){put("cards.",Object.entries(S.cards));core.cards={}}
   return{core,parts};
 }
-const PART_KEYS={events:"events",mistakes:"mistakes",texts:"writings",custom:"custom",talks:"talks",listening:"listening",pron:"pron",tests:"tests",genItems:"genItems",listenGen:"listenGen"};
+const PART_KEYS={events:"events",reviews:"reviews",mistakes:"mistakes",texts:"writings",custom:"custom",talks:"talks",listening:"listening",pron:"pron",tests:"tests",genItems:"genItems",listenGen:"listenGen"};
 function joinState(core,parts){
   const S=Object.assign({},core);
   for(const n of Object.keys(parts).sort()){
@@ -107,6 +110,7 @@ function joinState(core,parts){
     const key=PART_KEYS[kind];if(key)S[key]=(S[key]||[]).concat(list);
   }
   S.events=(S.events||[]).slice().sort(byDateAsc);
+  if(S.reviews)S.reviews=S.reviews.slice().sort(byDateAsc);
   S.mistakes=(S.mistakes||[]).slice().sort(byDateDesc);
   for(const k of["writings","talks"])S[k]=(S[k]||[]).slice().sort(byNewest);
   return S;

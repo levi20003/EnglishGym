@@ -25,14 +25,15 @@ function cleanIssues(list,text,max){
     const original=str(x.original),better=str(x.better||x.corrected),why=str(x.why);
     if(!original||!better||original===better||!quoted(text,original))continue; // a correction of something never written is worthless
     const k=flat(original)+"|"+flat(better);if(seen.has(k))continue;seen.add(k);
-    out.push({original,better,why,kind:x.kind==="error"?"error":"unnatural",category:normalizeCat(x.category)});
+    const it={original,better,why,kind:x.kind==="error"?"error":"unnatural",category:normalizeCat(x.category)};if(validRule(x.rule,it.category))it.rule=x.rule;
+    out.push(it);
   }
   return out.sort((p,q)=>(p.kind==="error"?0:1)-(q.kind==="error"?0:1)).slice(0,max);
 }
 function cleanExpressions(list,max){return arr(list).filter(p=>p&&str(p.w)&&str(p.def)).slice(0,max).map(p=>({w:str(p.w,80),hu:str(p.hu,120),def:str(p.def),ex:str(p.ex)}))}
 function cleanPractice(list,lvl,max){
   const ids=new Set();
-  return arr(list).filter(validItem).map(x=>({id:"gen-"+textHash(x.q.trim()),q:x.q.trim(),o:x.o.map(o=>o.trim()),a:x.a,cat:normalizeCat(x.cat),n:str(x.n),lvl,gen:true})).filter(x=>!ids.has(x.id)&&ids.add(x.id)).slice(0,max);
+  return arr(list).filter(validItem).map(x=>Object.assign({id:"gen-"+textHash(x.q.trim()),q:x.q.trim(),o:x.o.map(o=>o.trim()),a:x.a,cat:normalizeCat(x.cat),n:str(x.n),lvl,gen:true},validRule(x.rule,x.cat)?{rule:x.rule}:{})).filter(x=>!ids.has(x.id)&&ids.add(x.id)).slice(0,max);
 }
 function textHash(s){let x=0;for(let i=0;i<s.length;i++)x=(x*31+s.charCodeAt(i))|0;return(x>>>0).toString(36)}
 const cleanRecs=l=>arr(l).map(x=>typeof x==="string"?str(x):x&&str(x.do)?str(x.do)+(str(x.example)?" Example: "+str(x.example):""):"").filter(Boolean).slice(0,3);
@@ -64,7 +65,7 @@ function learnFrom(S,issues,src,today){
   const again=[];let soft=0;
   for(const x of issues){
     if(x.kind!=="error"&&++soft>SOFT_MAX)continue;
-    const m=addMistake(S,{cat:x.category,src,q:x.original,yours:x.original,correct:x.better,note:x.why,soft:x.kind!=="error"},today);
+    const m=addMistake(S,{cat:x.category,src,q:x.original,yours:x.original,correct:x.better,note:x.why,rule:x.rule,soft:x.kind!=="error"},today);
     if((m.n||1)>1)again.push({original:x.original,better:x.better,n:m.n});
   }
   return again;

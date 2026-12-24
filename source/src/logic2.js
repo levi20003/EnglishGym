@@ -25,23 +25,31 @@ const MODE_LABEL={quiz:"Vocabulary + quiz",write:"Writing",speak:"Speaking rolep
 const RHYTHM2={1:"quiz",2:"write",3:"speak",4:"weak",5:"speak",6:"write",0:"listen"};
 const SKILL_MODE={grammar:"weak",listening:"listen",writing:"write",speaking:"speak",reading:"quiz"};
 function lastDone(S,mode,today){for(let k=0;k<60;k++){const d=addDays(today,-k);if(S.missions[d]&&S.missions[d][mode])return k}return null}
-function planSession(S,today,minutes,dow){
+/* can: what this device offers right now. Writing and conversation need Claude, listening needs a voice; a step that can't be done here is never planned. */
+function planSession(S,today,minutes,dow,can){
+  can=Object.assign({ai:true,tts:true},can);
+  const MAIN=["quiz","write","speak","weak","listen"].filter(m=>m==="write"||m==="speak"?can.ai:m==="listen"?can.tts:true);
   const scores={},why={};
-  const add=(m,v,r)=>{scores[m]=(scores[m]||0)+v;if(r&&v>0)(why[m]=why[m]||[]).push(r)};
-  ["quiz","write","speak","weak","listen"].forEach(m=>add(m,0));
-  add(RHYTHM2[dow],2,"today's slot in your weekly rhythm");
+  const add=(m,v,r)=>{if(m!=="assess"&&!MAIN.includes(m))return;scores[m]=(scores[m]||0)+v;if(r&&v>0)(why[m]=why[m]||[]).push(r)};
+  MAIN.forEach(m=>add(m,0));
+  add(RHYTHM2[dow],2,T("today's slot in your weekly rhythm"));
   const anyAssess=S.assess.length>0;
-  if(!anyAssess)add("assess",4,"no skill has been assessed yet");
-  else if(retestDue(S,today))add("assess",5,"your 4-week re-test is due");
+  if(!anyAssess)add("assess",4,T("no skill has been assessed yet"));
+  else{ // one test at a time, at least two days apart
+    const due=retestSkills(S,today,can),lastAny=S.assess.reduce((d,a)=>a.d>d?a.d:d,"");
+    if(due.length&&daysBetween(lastAny,today)>=2)add("assess",5,T`your 4-week re-test is due: ${due.map(k=>T(k)).join(", ")}`);
+  }
   const tested=SKILLS.map(([k])=>[k,S.skills[k]]).filter(x=>x[1]);
   if(tested.length>=2){
     const lo=Math.min(...tested.map(x=>lvlIdx(x[1].level))),hi=Math.max(...tested.map(x=>lvlIdx(x[1].level)));
-    if(hi>lo)tested.filter(x=>lvlIdx(x[1].level)===lo).forEach(([k])=>add(SKILL_MODE[k],2,`${k} is your lowest skill`));
+    if(hi>lo)tested.filter(x=>lvlIdx(x[1].level)===lo).forEach(([k])=>add(SKILL_MODE[k],2,T`${T(k)} is your lowest skill`));
   }
   const prof=weaknessProfile(S,today),weakN=prof.filter(c=>c.status==="weak"||c.status==="recurring").length;
-  if(weakN>=2)add("weak",1.5,`${weakN} mistake areas keep coming back`);
-  const lastW=S.writings[0];if(lastW&&lastW.score!=null&&lastW.score<5&&daysBetween(lastW.d,today)<=7)add("write",1,"your last text scored low, so a second attempt helps");
-  ["quiz","write","speak","weak","listen"].forEach(m=>{const k=lastDone(S,m,today);if(k===0)add(m,-3);else if(k===null||k>=4)add(m,1,k===null?"you haven't done this yet":`last done ${k} days ago`)});
+  if(weakN>=2)add("weak",1.5,T`${weakN} mistake areas keep coming back`);
+  const lis=(S.listening||[]).filter(x=>x.of&&daysBetween(x.d,today)<=14).slice(0,3);
+  if(lis.length>=2&&lis.reduce((a,x)=>a+x.score/x.of,0)/lis.length<.6)add("listen",1.5,T("you missed a lot in your last listening exercises"));
+  const lastW=S.writings[0];if(lastW&&lastW.score!=null&&lastW.score<5&&daysBetween(lastW.d,today)<=7)add("write",1,T("your last text scored low, so a second attempt helps"));
+  MAIN.forEach(m=>{const k=lastDone(S,m,today);if(k===0)add(m,-3);else if(k===null||k>=4)add(m,1,k===null?T("you haven't done this yet"):T`last done ${k} days ago`)});
   const order=["assess","weak","write","speak","listen","quiz"];
   const main=Object.keys(scores).sort((a,b)=>scores[b]-scores[a]||order.indexOf(a)-order.indexOf(b))[0];
   const dq=dueQueue(S.cards,DECK.concat(S.custom||[]),today,minutes);

@@ -1,13 +1,14 @@
 {
   "name": "English Gym",
   "short_name": "English Gym",
-  "description": "Self-paced English practice: flashcards, quizzes, listening, pronunciation and assessments.",
+  "description": "Angolgyakorlás a saját tempódban: szókártyák, kvízek, hallgatás, kiejtés és szintfelmérők.",
+  "lang": "hu",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f5f9",
-  "theme_color": "#2f4fd8",
+  "background_color": "#f9f1e8",
+  "theme_color": "#322a3f",
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},

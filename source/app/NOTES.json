@@ -1,0 +1,4 @@
+{
+  "hu": ["Magyar felület, angolra is átállítható.", "Az alkalmazás ezentúl megnyitáskor szól, ha van új verzió."],
+  "en": ["The app is in Hungarian now, and you can switch to English.", "From now on the app tells you about a new version when you open it."]
+}

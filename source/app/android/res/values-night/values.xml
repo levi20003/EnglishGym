@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><resources><color name="bg">#18131f</color><style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/bg</item></style></resources>

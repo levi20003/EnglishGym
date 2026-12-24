@@ -5,7 +5,7 @@ function daysBetween(a,b){return Math.round((new Date(b+"T12:00:00Z")-new Date(a
 const lvlIdx=l=>ALL_LEVELS.indexOf(l);
 
 /* ---- state shape + migration ---- */
-function defaultState(){return{v:2,profile:null,cards:{},custom:[],mistakes:[],events:[],revStats:{},writings:[],talks:[],activity:{},tests:[],assess:[],skills:{},genItems:[],missions:{},listening:[],pron:[],started:null}}
+function defaultState(){return{v:2,profile:null,cards:{},custom:[],mistakes:[],events:[],revStats:{},writings:[],talks:[],activity:{},tests:[],assess:[],skills:{},genItems:[],missions:{},listening:[],pron:[],started:null,fixStats:{},planMin:null}}
 function normalizeCat(t){
   const s=String(t||"").toLowerCase();
   if(!s)return"other";
@@ -46,32 +46,9 @@ function migrate(raw){
 }
 
 /* ---- spaced repetition ---- */
-function rateCard(s,r,today){
-  s=Object.assign({ease:2.5,interval:0,reps:0,lapses:0},s||{});
-  if(r===0){s.interval=1;s.lapses++;s.ease=Math.max(1.3,s.ease-.2);s.reps=0}
-  else{
-    if(s.reps===0)s.interval=r===3?3:1;
-    else if(s.reps===1)s.interval=r===1?2:r===2?3:6;
-    else s.interval=Math.max(s.interval+1,Math.round(s.interval*(r===1?1.2:r===2?s.ease:s.ease*1.3)));
-    s.ease=Math.max(1.3,s.ease+(r===1?-.15:r===3?.15:0));s.reps++;
-  }
-  s.due=addDays(today,s.interval);s.last=today;return s;
-}
+/* rateCard (adaptive memory model) lives in logic3.js */
 function cardStatus(s){if(!s)return"new";if(s.interval>=21)return"mastered";if(s.reps>=2&&s.interval>=7)return"review";return"learning"}
-/* Daily caps: reviews come first; new cards shrink as the review load grows, so a missed day never snowballs. */
-function reviewCap(minutes){return minutes>=60?70:minutes>=45?55:minutes>=30?40:25}
-function newAllowance(dueCount,learningCount,minutes){
-  const base=minutes>=60?12:minutes>=45?10:minutes>=30?8:5;
-  if(dueCount>=reviewCap(minutes))return 0;
-  if(learningCount>=40)return 0;            // too many fresh cards still unstable
-  if(dueCount>25||learningCount>=25)return Math.min(3,base);
-  return base;
-}
-function dueQueue(cardsState,deck,today,minutes){
-  const due=deck.filter(c=>cardsState[c.id]&&cardsState[c.id].due<=today).sort((a,b)=>cardsState[a.id].due<cardsState[b.id].due?-1:1);
-  const cap=reviewCap(minutes);
-  return{now:due.slice(0,cap),waiting:Math.max(0,due.length-cap),total:due.length};
-}
+/* Daily caps, newAllowance and the risk-ordered dueQueue live in logic3.js */
 function retention(revStats,today,days){let n=0,ok=0;for(let k=0;k<days;k++){const r=revStats[addDays(today,-k)];if(r){n+=r.n;ok+=r.ok}}return n?ok/n:null}
 function normAnswer(s){return String(s||"").toLowerCase().replace(/[’']/g,"'").replace(/[^a-z0-9' -]/g,"").replace(/\s+/g," ").trim()}
 function checkTyped(input,target){
@@ -89,20 +66,37 @@ function isMastered(m){
   const u=m.uses||[];
   return u.length>=MASTERY.uses&&new Set(u.map(x=>x.qid)).size>=MASTERY.items&&new Set(u.map(x=>x.d)).size>=MASTERY.days;
 }
+/* The same error again: same correction for the same wrong words, or the same question. */
+const EVENT_CAP=6000;
+function sameMistake(S,m,cat){
+  const c=normAnswer(m.correct),y=normAnswer(m.yours);if(!c||!y)return null;
+  return S.mistakes.find(x=>x.cat===cat&&normAnswer(x.correct)===c&&(normAnswer(x.yours)===y||(m.qid&&x.qid===m.qid))&&(!m.qid||!x.qid||x.qid===m.qid))||null;
+}
+const lastSeen=m=>(m.seen&&m.seen[m.seen.length-1])||m.d;
 function addMistake(S,m,today){
-  const rec={id:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),d:today,cat:normalizeCat(m.cat),src:m.src,q:m.q||"",qid:m.qid||null,yours:m.yours||"",correct:m.correct||"",note:m.note||"",uses:[],fixedAt:null};
+  const old=sameMistake(S,m,normalizeCat(m.cat));
+  if(old){ // count it on one entry, start its proof again and bring the review forward
+    old.n=(old.n||1)+1;old.seen=(old.seen||[old.d]).concat([today]).slice(-20);
+    if(isMastered(old)){old.back=(old.back||0)+1;delete old.manual}
+    old.uses=[];old.fixedAt=null;if(m.note&&!old.note)old.note=m.note;if(!m.soft)delete old.soft;
+    const rv=old.rv&&old.rv.stab!=null?memNext(old.rv,1,today):null;
+    old.rv=Object.assign({},old.rv,rv?{stab:rv.stab,diff:rv.diff,last:today}:{},{due:addDays(today,1)});
+    return old;
+  }
+  const rec={id:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),d:today,cat:normalizeCat(m.cat),src:m.src,q:m.q||"",qid:m.qid||null,yours:m.yours||"",correct:m.correct||"",note:m.note||"",uses:[],fixedAt:null,rv:{due:addDays(today,1)}};
+  if(m.soft)rec.soft=true; // correct but unnatural: reviewed like a mistake, never counted as an error
   S.mistakes.unshift(rec);
   // keep all open mistakes; trim only old fixed ones
   if(S.mistakes.length>400){const open=S.mistakes.filter(x=>!isMastered(x));const fixed=S.mistakes.filter(isMastered).slice(0,Math.max(0,400-open.length));S.mistakes=open.concat(fixed)}
   return rec;
 }
-function recordEvent(S,cat,ok,src,qid,today){S.events.push({d:today,cat:normalizeCat(cat),ok:!!ok,src,qid:qid||null});if(S.events.length>2500)S.events=S.events.slice(-2500)}
+function recordEvent(S,cat,ok,src,qid,today){S.events.push({d:today,cat:normalizeCat(cat),ok:!!ok,src,qid:qid||null});if(S.events.length>EVENT_CAP)S.events=S.events.slice(-EVENT_CAP)}
 /* A correct answer credits the oldest open mistake in that category, if that item hasn't already counted for it. */
 function creditCorrect(S,cat,qid,today){
   cat=normalizeCat(cat);
   const open=S.mistakes.filter(m=>m.cat===cat&&!isMastered(m)).reverse();
   for(const m of open){
-    if(m.qid&&m.qid===qid&&m.d===today)continue; // same question right after the mistake doesn't count
+    if(m.qid&&m.qid===qid&&lastSeen(m)===today)continue; // same question right after the mistake doesn't count
     if((m.uses||[]).some(u=>u.qid===qid))continue;
     m.uses=(m.uses||[]).concat([{d:today,qid}]);
     if(isMastered(m))m.fixedAt=today;
@@ -121,8 +115,10 @@ function weaknessProfile(S,today){
   for(const m of S.mistakes){
     const c=out[m.cat]||(out[m.cat]={cat:m.cat,ok28:0,err28:0,okPrev:0,errPrev:0,open:0,fixed:0});
     isMastered(m)?c.fixed++:c.open++;
+    if(m.soft)continue;
     // writing/speaking mistakes are not quiz events; count them as errors in the window
-    if(m.src!=="quiz"&&m.src!=="practice"&&m.src!=="assessment"&&m.d>=from28)c.err28++;
+    if(m.src!=="quiz"&&m.src!=="practice"&&m.src!=="assessment")c.err28+=(m.seen||[m.d]).filter(d=>d>=from28).length;
+    if(!isMastered(m)&&(m.n||1)>1)c.repeats=(c.repeats||0)+m.n-1;
   }
   return Object.values(out).map(c=>{
     const n=c.ok28+c.err28,np=c.okPrev+c.errPrev;
@@ -132,7 +128,7 @@ function weaknessProfile(S,today){
       (c.accPrev!=null&&c.acc!=null&&c.acc-c.accPrev>=.15)?"improving":
       (c.err28>=3&&(c.acc==null||c.acc<.6))?"weak":
       (c.open>=3)?"recurring":"developing";
-    c.priority=c.open*2+c.err28-(c.ok28*.3)+(c.status==="weak"?3:c.status==="recurring"?2:0)-(c.status==="strong"?5:0);
+    c.priority=c.open*2+(c.repeats||0)*1.5+c.err28-(c.ok28*.3)+(c.status==="weak"?3:c.status==="recurring"?2:0)-(c.status==="strong"?5:0);
     return c;
   }).sort((a,b)=>b.priority-a.priority);
 }

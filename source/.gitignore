@@ -1,0 +1,18 @@
+# built files
+/english-gym.html
+/pwa/dist/
+/pwa/english-gym-app.zip
+/app/out/
+/app/windows/dist/
+/app/windows/winres.json
+/app/windows/icon.ico
+/app/windows/*.syso
+/test/out/
+node_modules/
+# signing keys never belong here: this repository is public
+*.pem
+*.jks
+*.keystore
+*.p12
+*.key
+.env*

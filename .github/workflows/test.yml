@@ -1,0 +1,41 @@
+name: Tests
+on:
+  push:
+    branches-ignore: [updates]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: npm install -g playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: sh source/test/all.sh
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: test-output, path: source/test/out }
+  windows-updater:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: source/app/windows/go.mod, cache-dependency-path: source/app/windows/go.sum }
+      - run: sh source/build-pwa.sh && cp -r source/pwa/dist source/app/windows/dist
+      - run: go test ./...
+        working-directory: source/app/windows
+  no-keys:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Stop if a signing key or a password file was added
+        run: |
+          if git ls-files | grep -iE '\.(pem|jks|keystore|p12|key)$|(^|/)\.env'; then exit 1; fi
+          if git grep -lE -e '-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-ant-[A-Za-z0-9]{8}|gh[pousr]_[A-Za-z0-9]{30}|sb_secret_[A-Za-z0-9]{8}'; then exit 1; fi

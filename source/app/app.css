@@ -1,0 +1,12 @@
+/* installed apps only */
+:root[data-theme="light"]{color-scheme:light}
+.iconbtn{width:44px;height:44px;margin:-6px 0;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--fg);cursor:pointer}
+.iconbtn:hover{background:var(--sunk)}
+.iconbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.small-btn{padding:8px 12px;font-size:13px}.small-btn[hidden]{display:none}
+.authform{max-width:460px;margin-inline:auto;width:100%}
+.authform .or{text-align:center}
+.gbtn{width:100%;justify-content:center}
+input[type=email],input[type=password]{font:inherit;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg)}
+.authform .linkbtn{justify-self:start;font-size:14px}
+@media (max-width:640px){.topin{row-gap:8px}.topin .pill{order:2}}
